@@ -21,7 +21,15 @@ def database_health_check() -> dict[str, str]:
         with get_engine().connect() as connection:
             connection.execute(text("SELECT 1"))
     except (SQLAlchemyError, ValueError) as exc:
-        logger.warning("Database health check failed (%s).", type(exc).__name__)
+        original = getattr(exc, "orig", exc)
+        args = getattr(original, "args", ())
+        error_code = args[0] if args and isinstance(args[0], int) else "unknown"
+
+        logger.warning(
+            "Database health check failed (%s), error code: %s",
+            type(exc).__name__,
+            error_code,
+        )
         raise HTTPException(
             status_code=503,
             detail="Database connectivity is unavailable.",
