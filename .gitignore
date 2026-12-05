@@ -1,6 +1,10 @@
 .env
 .env.*
 !.env.example
+.env_*
+*.pem
+*.crt
+*.cer
 .venv/
 venv/
 env/

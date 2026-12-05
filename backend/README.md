@@ -35,6 +35,43 @@ The React development origins `http://localhost:5173` and `http://127.0.0.1:5173
 
 Appointment `starts_at` values are naive MySQL `DATETIME` values representing UTC. The unique active-slot constraint is database-enforced; cancelled appointments release their slot through a nullable generated column.
 
+## Railway deployment settings
+
+Deploy the backend as a separate Railway service from this monorepo:
+
+- **Root Directory:** `/backend`
+- **Builder:** Railpack
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `python -m app.server`
+- **Pre-deploy Command:** `alembic upgrade head`
+- **Healthcheck Path:** `/api/health/db`
+- **Healthcheck Timeout:** `300` seconds
+
+Railway supplies `PORT`; `app.server` binds Uvicorn to `0.0.0.0` and that port (with `8000` as a local fallback). The database healthcheck runs `SELECT 1` and returns `503` until the configured database is reachable.
+
+Set these service variables in Railway; never copy the local root `.env` or its backup into the deployment:
+
+| Variable | Value |
+| --- | --- |
+| `DB_HOST` | TiDB Cloud endpoint hostname |
+| `DB_PORT` | TiDB Cloud port, usually `4000` |
+| `DB_NAME` | `medislot_db` |
+| `DB_USER` | TiDB Cloud database username, including its required cluster prefix |
+| `DB_PASSWORD` | TiDB Cloud database password; store as a sealed Railway variable |
+| `DB_SSL_CA_PEM` | Full CA PEM certificate text as a multiline Railway variable |
+| `JWT_SECRET` | Random secret of at least 32 bytes; store as a sealed Railway variable |
+| `CORS_ORIGINS` | JSON array containing the deployed frontend origin, for example `["https://your-frontend.example"]` |
+
+`DB_SSL_CA_PEM` is parsed into a client TLS context with certificate-chain and hostname verification required. Do not set `DB_SSL_CA` on Railway: it is the local file-path option and may contain a machine-specific path. Do not commit the CA certificate or any service variable values. Railway supports multiline variables; paste the CA PEM there without adding quotes.
+
+## TiDB Cloud
+
+To use TiDB Cloud without changing the existing local MySQL setup, set these values only in the ignored root `.env`: `DB_HOST` (the instance endpoint), `DB_PORT` (the TiDB Cloud port, usually `4000`), `DB_NAME` (`medislot_db`), `DB_USER`, `DB_PASSWORD`, and `DB_SSL_CA` (the absolute path to the CA certificate downloaded from TiDB Cloud). Do not commit the endpoint credentials or CA file. Remote database connections require the CA file and verify both the certificate chain and hostname; localhost connections continue to use the current local settings without TLS overrides.
+
+Create `medislot_db` through the TiDB Cloud SQL editor or a TLS-verified administrative connection before applying migrations. Then, from `backend` with the virtual environment active, run `alembic upgrade head`. The initial migration creates the schema but not the database itself.
+
+The appointment migration uses a stored generated column, `active_slot_at`, with a unique index on `(doctor_id, active_slot_at)`. TiDB supports stored generated columns and indexes on generated columns, which allows cancelled appointments (whose generated value is `NULL`) to release slots while the unique index rejects duplicate active slots. Confirm the applied schema and constraint on the target cluster after migration; no local database records are copied.
+
 ## Secure admin creation
 
 From `backend` with the virtual environment active, create an admin without putting a password in shell history:

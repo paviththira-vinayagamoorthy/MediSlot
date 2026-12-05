@@ -12,6 +12,7 @@ from app.core.config import get_settings
 def get_engine() -> Engine:
     return create_engine(
         get_settings().database_url,
+        connect_args=get_settings().database_connect_args,
         pool_pre_ping=True,
         pool_recycle=1800,
     )
